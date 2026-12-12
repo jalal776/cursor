@@ -1,0 +1,105 @@
+---
+description: Frontend development rules for RTL design, localization, and data handling
+alwaysApply: true
+---
+
+# Frontend Project Rules (React/Next.js)
+
+## Design & UI
+
+- RTL-first UI. Persian is the default (`lang="fa"`, `dir="rtl"`).
+- Official shadcn RTL is required. `components.json` must keep `rtl: true` and style `base-nova`. Do not fake RTL with only `direction: rtl` or `dir="rtl"`.
+- Add components with `pnpm dlx shadcn@latest add <name>` so the CLI rewrites physical classes to logical ones.
+- Portals (dialog, dropdown, select, tooltip, popover, sheet) must receive `dir` from `useDirection()`. See `docs/rtl-shadcn.md`.
+- Directional icons use `rtl:rotate-180` (ArrowLeft/Right, CaretLeft/Right, ChevronLeft/Right).
+- Use design system components from `src/components/ui` only. Do not add a second UI library.
+- Missing component → ASK: update the shadcn primitive or add a local wrapper.
+- Any component change → update its Storybook story.
+- Semantic tokens live in `src/app/globals.css`. Do not hardcode colors in components.
+
+## User-friendly
+
+- One clear action per screen. Label every field; do not rely on the placeholder alone.
+- Errors sit next to the field, in Persian, and say how to fix them. Keep the value the user typed.
+- Primary controls are at least 44px tall. Disable the control and show a loader while a request is in flight.
+- Loading, empty, and success states are visible. Do not clear the screen without a next step.
+- Keyboard, focus, and screen readers work: real labels, `aria-invalid`, and no hover-only actions.
+
+## Mobile-first
+
+- Layout starts at the small screen. Wider breakpoints only add space or columns.
+- Primary actions are full width on small screens. Inputs stay `text-base` (16px) so mobile browsers do not zoom.
+- Use the matching `inputMode`, `enterKeyHint`, and `autoComplete` (`tel`, `numeric`, `one-time-code`).
+- Keep the main action above the fold. Do not cause horizontal scroll.
+
+## SEO-friendly
+
+- Each public route has one `h1`, a unique `title`, and a unique meta `description` in Persian.
+- Use semantic elements (`main`, `nav`, `form`, `button`, `Link`). Navigation is a crawlable link, not a click handler.
+- Images have `alt`. Decorative icons are `aria-hidden`.
+- Keep `lang` and `dir` on the document. Auth and utility routes use `robots: noindex`.
+- Indexable content is in the server-rendered HTML, not only after a client effect.
+
+## Atomic Design
+
+- `src/components/ui`: shadcn primitives. Do not copy them into atoms.
+- `atoms` / `molecules` / `organisms` / `templates` / `features`: add a file only when the project needs behavior or meaning the primitive does not have.
+- Dependency direction is downward only: app → features/templates → organisms → molecules → atoms → ui → lib.
+- Lower layers must not import higher layers.
+- Story titles follow the layer (`Atoms/`, `Molecules/`, `Organisms/`, `Templates/`, `Features/`) even when the file stays in `ui/`.
+
+## Localization
+
+- Date: Jalali calendar, week starts Saturday. Not implemented in this foundation; add it with the feature that needs it.
+- Time: UTC in server/DB (source of truth). Never trust client time. Display in Tehran timezone.
+- Currency: Store in Rial (IRR). Display in Toman (÷10). Always group digits by three with a comma (example: `120,000`).
+
+## Architecture
+
+- Principles: Clean Code, Clean Architecture, SRP, High Cohesion, Loose Coupling, DRY (highest priority), KISS, YAGNI. Apply OCP only for real change axes.
+- Client tolerant: Env variations (browser/device/network). Graceful degradation, defensive checks. Fail gracefully, never break UI.
+- API: Tolerant Reader — Needed fields only; ignore extras; tolerate missing optional. No strict schema.
+
+### Functions/Components
+
+- Fail fast + early return
+- One abstraction level per function/component
+- Max 3 parameters (use objects if more)
+- Explicit default values
+- Small, focused, mind-sized
+- Short comment per function
+- Clear, intention-revealing names
+
+### Component Design
+
+- Easy to remove (no ripple effects)
+- Getter/setter for complex state encapsulation
+- Single abstraction level
+
+### Cohesion
+
+- Functional cohesion for business logic
+- Allow sequential/communicational/procedural/temporal for: component composition, state transforms, API/hooks, useEffect/lifecycle
+- Avoid over-engineering
+
+### AI Rule
+
+- Minimize Cost of Change. If unsure about abstraction → ASK first.
+
+## Prevent Duplicate Requests
+
+- Disable + loader: Block clicks during active requests
+- Debounce/throttle: Limit rapid triggers
+- Navigation guard: Warn or block refresh/nav during processing
+- Visual feedback: Progress/success indicators
+- Idempotency key (optional): For sensitive APIs (e.g. payments); store per op, reuse on retry
+- Retry: Only with same idempotency key if used. Combine with server-side idempotency when required.
+
+## Docs
+
+- Architecture and commands: `README.md`
+- RTL exceptions: `docs/rtl-shadcn.md`
+
+## Enforcement
+
+Violation → STOP & ASK
