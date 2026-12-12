@@ -1,9 +1,10 @@
 "use client";
 
-import { LoaderCircleIcon, UserIcon } from "lucide-react";
+import { LoaderCircleIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useSyncExternalStore, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
 
+import { ImageUploader } from "@/components/organisms/image-uploader/image-uploader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -27,12 +28,11 @@ import {
   type TransactionType,
 } from "@/lib/account-store";
 import { bankLogoUrl, resolveBankByCard } from "@/lib/bank-card-logo";
+import { ensureImageSession } from "@/lib/image-upload-client";
 import { formatIranMobileInput, toEnglishDigits, toPersianDigits } from "@/lib/iran-mobile";
 import { formatTomanFromRial, formatTomanInput, parseTomanInput, TOMAN_AMOUNT_PLACEHOLDER, tomanInputCaret, tomanToRial } from "@/lib/money";
 import { formatTehranDate } from "@/lib/tehran-time";
 import { cn } from "@/lib/utils";
-
-const AVATAR_MAX_BYTES = 500_000;
 
 function emptySubscribe(): () => void {
   return () => undefined;
@@ -50,6 +50,8 @@ export function AccountPanel({ initialAccount }: AccountPanelProps) {
   const [override, setOverride] = useState<Account | null>(initialAccount ?? null);
   const account = initialAccount ? override : isClient ? stored : null;
   const [busy, setBusy] = useState(false);
+  const [sessionError, setSessionError] = useState("");
+  const phone = account?.phone;
 
   useEffect(() => {
     if (initialAccount || !isClient || stored) {
@@ -76,6 +78,28 @@ export function AccountPanel({ initialAccount }: AccountPanelProps) {
     return () => window.removeEventListener("beforeunload", onLeave);
   }, [busy]);
 
+  useEffect(() => {
+    if (initialAccount || !phone) {
+      return;
+    }
+    let cancelled = false;
+    void ensureImageSession(phone).then(
+      () => {
+        if (!cancelled) {
+          setSessionError("");
+        }
+      },
+      () => {
+        if (!cancelled) {
+          setSessionError("نشست تصویر برقرار نشد. صفحه را تازه کنید.");
+        }
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [initialAccount, phone]);
+
   if (!account) {
     return <p className="text-sm text-muted-foreground">در حال باز کردن حساب...</p>;
   }
@@ -85,6 +109,11 @@ export function AccountPanel({ initialAccount }: AccountPanelProps) {
       <p className="text-sm text-muted-foreground">
         شماره <span dir="ltr">{formatIranMobileInput(account.phone)}</span>
       </p>
+      {sessionError ? (
+        <p className="text-sm text-destructive" role="alert">
+          {sessionError}
+        </p>
+      ) : null}
       <ProfileCard account={account} busy={busy} onBusy={setBusy} onSaved={setOverride} />
       <WalletCard account={account} busy={busy} onBusy={setBusy} onChanged={setOverride} />
     </div>
@@ -136,69 +165,34 @@ function ProfileCard({
     }
   }
 
-  function onAvatarChange(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) {
-      return;
-    }
-    if (!file.type.startsWith("image/")) {
-      setError("فقط تصویر می‌توانید انتخاب کنید.");
-      return;
-    }
-    if (file.size > AVATAR_MAX_BYTES) {
-      setError("حجم تصویر باید کمتر از ۵۰۰ کیلوبایت باشد.");
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        setAvatarDataUrl(reader.result);
-        setError("");
-        setSaved(false);
-      }
-    };
-    reader.readAsDataURL(file);
+  function onUploaded(url: string) {
+    setAvatarDataUrl(url);
+    setSaved(false);
+    onSaved(saveProfile(account, { name: account.name, avatarDataUrl: url }));
+  }
+
+  function onCleared() {
+    setAvatarDataUrl(null);
+    setSaved(false);
+    onSaved(saveProfile(account, { name: account.name, avatarDataUrl: null }));
   }
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>نام و آواتار</CardTitle>
+        <CardTitle>نام و تصویر</CardTitle>
         <CardDescription>نام و تصویر حساب را بسازید یا بعداً عوض کنید.</CardDescription>
       </CardHeader>
       <CardContent>
         <form className="flex flex-col gap-5" onSubmit={onSubmit} noValidate>
-          <div className="flex items-center gap-4">
-            <Avatar name={name} avatarDataUrl={avatarDataUrl} />
-            <div className="flex min-w-0 flex-1 flex-col gap-2">
-              <label className="relative inline-flex h-11 w-full cursor-pointer items-center justify-center rounded-lg border border-border bg-background text-base font-medium hover:bg-muted focus-within:ring-3 focus-within:ring-ring/50">
-                {avatarDataUrl ? "تغییر آواتار" : "انتخاب آواتار"}
-                <input
-                  id="avatar"
-                  name="avatar"
-                  type="file"
-                  accept="image/*"
-                  className="absolute inset-0 cursor-pointer opacity-0"
-                  onChange={onAvatarChange}
-                />
-              </label>
-              {avatarDataUrl ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className="h-11 w-full text-base"
-                  disabled={busy}
-                  onClick={() => {
-                    setAvatarDataUrl(null);
-                    setSaved(false);
-                  }}
-                >
-                  حذف آواتار
-                </Button>
-              ) : null}
-            </div>
-          </div>
+          <ImageUploader
+            imageUrl={avatarDataUrl}
+            name={name}
+            disabled={busy}
+            onBusy={onBusy}
+            onUploaded={onUploaded}
+            onCleared={onCleared}
+          />
           <Field data-invalid={error ? true : undefined}>
             <FieldLabel htmlFor="name">نام</FieldLabel>
             <Input
@@ -224,32 +218,12 @@ function ProfileCard({
           </Button>
           {saved ? (
             <p className="text-sm text-muted-foreground" role="status">
-              نام و آواتار ذخیره شد.
+              نام و تصویر ذخیره شد.
             </p>
           ) : null}
         </form>
       </CardContent>
     </Card>
-  );
-}
-
-function Avatar({ name, avatarDataUrl }: { name: string; avatarDataUrl: string | null }) {
-  if (avatarDataUrl) {
-    return (
-      // eslint-disable-next-line @next/next/no-img-element -- user-picked data URL
-      <img
-        src={avatarDataUrl}
-        alt={name.trim() ? `آواتار ${name.trim()}` : "آواتار"}
-        className="size-16 shrink-0 rounded-full object-cover"
-      />
-    );
-  }
-
-  const initial = name.trim().slice(0, 1);
-  return (
-    <div className="flex size-16 shrink-0 items-center justify-center rounded-full bg-muted text-lg">
-      {initial ? <span aria-hidden>{initial}</span> : <UserIcon aria-hidden />}
-    </div>
   );
 }
 
