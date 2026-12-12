@@ -27,6 +27,7 @@ import {
   toEnglishDigits,
 } from "@/lib/iran-mobile";
 import { signIn } from "@/lib/account-store";
+import { ensureImageSession } from "@/lib/image-upload-client";
 import { DEMO_OTP, OTP_LENGTH, requestLoginCode, verifyLoginCode } from "@/lib/login-otp";
 
 const RESEND_SECONDS = 60;
@@ -127,6 +128,7 @@ export function LoginForm({
         throw new Error("شماره موبایل معتبر نیست.");
       }
       signIn(mobile);
+      await ensureImageSession(mobile);
       router.push("/account");
     } catch (error) {
       setCodeError(error instanceof Error ? error.message : "ورود انجام نشد. دوباره تلاش کنید.");
