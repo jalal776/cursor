@@ -86,6 +86,7 @@ export function ImageUploader({ imageUrl, name, disabled = false, onBusy, onUplo
       previewUrl.current = null;
     }
     retryBlob.current = null;
+    imageRef.current = null;
     setCanRetry(false);
     setPreview(null);
     setPixels(null);

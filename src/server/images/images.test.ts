@@ -7,7 +7,7 @@ import { after, before, beforeEach, describe, test } from "node:test";
 import convert from "heic-convert";
 import sharp from "sharp";
 
-import { IMAGE_MAX_BYTES } from "../../lib/image-limits";
+import { fittedPreviewSize, IMAGE_MAX_BYTES, IMAGE_PREVIEW_MAX_EDGE } from "../../lib/image-limits";
 import { ImageProcessError } from "./errors";
 import { handleImageDelete, handleImageUpload, handleSession } from "./handle-upload";
 import { deleteOwned, readWebp, resolveStoredImage } from "./image-store";
@@ -285,6 +285,23 @@ describe("upload route", () => {
     assert.equal(resolveStoredImage("..\\owners.json"), null);
     assert.equal(await readWebp("../../package.json"), null);
     assert.equal(await deleteOwned("/uploads/images/../secret.webp", PHONE), "missing");
+  });
+});
+
+describe("preview size", () => {
+  test("keeps a small image and caps a large square", () => {
+    assert.deepEqual(fittedPreviewSize(320, 320), { width: 320, height: 320 });
+    assert.deepEqual(fittedPreviewSize(4096, 4096), {
+      width: IMAGE_PREVIEW_MAX_EDGE,
+      height: IMAGE_PREVIEW_MAX_EDGE,
+    });
+  });
+
+  test("does not shrink either edge below 300", () => {
+    const fitted = fittedPreviewSize(400, 3000);
+    assert.ok(fitted.width >= 300);
+    assert.ok(fitted.height >= 300);
+    assert.ok(Math.max(fitted.width, fitted.height) <= 3000);
   });
 });
 

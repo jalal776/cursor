@@ -50,6 +50,8 @@ export async function getCroppedImage(image: CropSource, crop: CropPixels, sourc
   const blob = await new Promise<Blob | null>((resolve) => {
     canvas.toBlob(resolve, png ? "image/png" : "image/jpeg", png ? undefined : 0.92);
   });
+  canvas.width = 0;
+  canvas.height = 0;
   if (!blob) {
     throw new Error("برش تصویر ممکن نشد. تصویر دیگری انتخاب کنید.");
   }
