@@ -2,3 +2,4 @@ allowBuilds:
   sharp: false
   unrs-resolver: false
   esbuild: true
+  "iran-bank-card@https://codeload.github.com/amirtaqiabadi/iran-bank-card/tar.gz/df3c12bc050f8c1ca4178dfa32dd3f19cc6d2eec": true

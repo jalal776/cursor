@@ -26,6 +26,7 @@ import {
   type Account,
   type TransactionType,
 } from "@/lib/account-store";
+import { bankLogoUrl, resolveBankByCard } from "@/lib/bank-card-logo";
 import { formatIranMobileInput, toEnglishDigits, toPersianDigits } from "@/lib/iran-mobile";
 import { formatTomanFromRial, formatTomanInput, parseTomanInput, TOMAN_AMOUNT_PLACEHOLDER, tomanInputCaret, tomanToRial } from "@/lib/money";
 import { formatTehranDate } from "@/lib/tehran-time";
@@ -336,6 +337,8 @@ function MoneyRequest({
   const [pending, setPending] = useState(false);
   const fieldId = `${type}-amount`;
   const asksForCard = type === "withdraw";
+  const bank = asksForCard ? resolveBankByCard(cardNumber) : null;
+  const logoUrl = bank ? bankLogoUrl(bank) : null;
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -423,23 +426,37 @@ function MoneyRequest({
             {asksForCard ? (
               <Field data-invalid={error.startsWith("شماره کارت") ? true : undefined}>
                 <FieldLabel htmlFor="card-number">شماره کارت</FieldLabel>
-                <Input
-                  id="card-number"
-                  name="cc-number"
-                  inputMode="numeric"
-                  enterKeyHint="done"
-                  dir="ltr"
-                  autoComplete="cc-number"
-                  placeholder={CARD_PLACEHOLDER}
-                  value={cardNumber}
-                  maxLength={19}
-                  aria-invalid={error.startsWith("شماره کارت")}
-                  className="h-12 text-base tracking-wide [unicode-bidi:bidi-override] md:text-base"
-                  onChange={(event) => {
-                    setCardNumber(formatCardNumber(event.target.value));
-                    setError("");
-                  }}
-                />
+                <div className="relative" dir="ltr">
+                  <Input
+                    id="card-number"
+                    name="cc-number"
+                    inputMode="numeric"
+                    enterKeyHint="done"
+                    dir="ltr"
+                    autoComplete="cc-number"
+                    placeholder={CARD_PLACEHOLDER}
+                    value={cardNumber}
+                    maxLength={19}
+                    aria-invalid={error.startsWith("شماره کارت")}
+                    className={cn(
+                      "h-12 text-base tracking-wide [unicode-bidi:bidi-override] md:text-base",
+                      logoUrl && "ps-12",
+                    )}
+                    onChange={(event) => {
+                      setCardNumber(formatCardNumber(event.target.value));
+                      setError("");
+                    }}
+                  />
+                  {bank && logoUrl ? (
+                    <img
+                      src={logoUrl}
+                      alt={bank.nameFa}
+                      width={28}
+                      height={28}
+                      className="pointer-events-none absolute start-2.5 top-1/2 size-7 -translate-y-1/2 object-contain"
+                    />
+                  ) : null}
+                </div>
               </Field>
             ) : null}
             <FieldError>{error}</FieldError>

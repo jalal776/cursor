@@ -1,3 +1,5 @@
+import { expect, userEvent, within } from "storybook/test";
+
 import preview from "../../../../.storybook/preview";
 
 import type { Account } from "@/lib/account-store";
@@ -57,6 +59,18 @@ const meta = preview.meta({
 
 export const WithBalance = meta.story({
   args: { initialAccount: sample },
+});
+
+export const WithdrawBankLogo = meta.story({
+  args: { initialAccount: sample },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "برداشت وجه" }));
+    const dialog = within(document.body);
+    const card = await dialog.findByLabelText("شماره کارت");
+    await userEvent.type(card, "6037991234567890");
+    await expect(dialog.getByRole("img", { name: "بانک ملی ایران" })).toBeVisible();
+  },
 });
 
 export const Empty = meta.story({
