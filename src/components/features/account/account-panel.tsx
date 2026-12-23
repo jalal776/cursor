@@ -22,11 +22,15 @@ import {
   applyMoneyRequest,
   ensureSampleTransactions,
   readAccount,
+  resumeFromPublicUser,
   saveProfile,
+  signOut,
   subscribeAccount,
   type Account,
   type TransactionType,
 } from "@/lib/account-store";
+import { ensureCsrf, logout, readSession } from "@/lib/auth-api";
+import { authErrorMessage } from "@/lib/auth-messages";
 import { bankLogoUrl, resolveBankByCard } from "@/lib/bank-card-logo";
 import { ensureImageSession } from "@/lib/image-upload-client";
 import { formatIranMobileInput, toEnglishDigits, toPersianDigits } from "@/lib/iran-mobile";
@@ -51,14 +55,49 @@ export function AccountPanel({ initialAccount }: AccountPanelProps) {
   const account = initialAccount ? override : isClient ? stored : null;
   const [busy, setBusy] = useState(false);
   const [sessionError, setSessionError] = useState("");
+  const [authReady, setAuthReady] = useState(Boolean(initialAccount));
   const phone = account?.phone;
 
   useEffect(() => {
-    if (initialAccount || !isClient || stored) {
+    if (initialAccount || !isClient) {
       return;
     }
-    router.replace("/login");
-  }, [initialAccount, isClient, router, stored]);
+    let cancelled = false;
+    void restoreAccountSession({
+      onSignedIn: (user) => {
+        if (cancelled) {
+          return;
+        }
+        if (!readAccount()) {
+          resumeFromPublicUser(user);
+        }
+        setAuthReady(true);
+        setSessionError("");
+      },
+      onSignedOut: () => {
+        if (!cancelled) {
+          signOut();
+          router.replace("/login");
+        }
+      },
+      onBlocked: (message) => {
+        if (!cancelled) {
+          signOut();
+          setSessionError(message);
+          setAuthReady(true);
+        }
+      },
+      onUnavailable: (message) => {
+        if (!cancelled) {
+          setSessionError(message);
+          setAuthReady(true);
+        }
+      },
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [initialAccount, isClient, router]);
 
   useEffect(() => {
     if (initialAccount || !stored) {
@@ -83,6 +122,9 @@ export function AccountPanel({ initialAccount }: AccountPanelProps) {
       return;
     }
     let cancelled = false;
+    if (!/^09\d{9}$/.test(phone)) {
+      return;
+    }
     void ensureImageSession(phone).then(
       () => {
         if (!cancelled) {
@@ -100,15 +142,49 @@ export function AccountPanel({ initialAccount }: AccountPanelProps) {
     };
   }, [initialAccount, phone]);
 
-  if (!account) {
+  if (!authReady) {
     return <p className="text-sm text-muted-foreground">در حال باز کردن حساب...</p>;
+  }
+
+  if (!account) {
+    return (
+      <p className="text-sm text-destructive" role="alert">
+        {sessionError || "حساب باز نشد. دوباره وارد شوید."}
+      </p>
+    );
+  }
+
+  async function onLogout() {
+    if (busy) {
+      return;
+    }
+    setBusy(true);
+    try {
+      await logout();
+      await ensureCsrf().catch(() => undefined);
+      signOut();
+      router.replace("/login");
+    } catch (error) {
+      setSessionError(authErrorMessage(error, "خروج انجام نشد. دوباره تلاش کنید."));
+      setBusy(false);
+    }
   }
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-sm text-muted-foreground">
-        شماره <span dir="ltr">{formatIranMobileInput(account.phone)}</span>
-      </p>
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-sm text-muted-foreground">
+          شماره{" "}
+          <span dir="ltr">
+            {account.phone.includes("*") ? account.phone : formatIranMobileInput(account.phone)}
+          </span>
+        </p>
+        {initialAccount ? null : (
+          <Button type="button" variant="outline" className="h-11 text-base" disabled={busy} onClick={() => void onLogout()}>
+            خروج
+          </Button>
+        )}
+      </div>
       {sessionError ? (
         <p className="text-sm text-destructive" role="alert">
           {sessionError}
@@ -118,6 +194,39 @@ export function AccountPanel({ initialAccount }: AccountPanelProps) {
       <WalletCard account={account} busy={busy} onBusy={setBusy} onChanged={setOverride} />
     </div>
   );
+}
+
+async function restoreAccountSession({
+  onSignedIn,
+  onSignedOut,
+  onBlocked,
+  onUnavailable,
+}: {
+  onSignedIn: (user: { phone: string; fullName: string | null }) => void;
+  onSignedOut: () => void;
+  onBlocked: (message: string) => void;
+  onUnavailable: (message: string) => void;
+}) {
+  try {
+    await ensureCsrf();
+  } catch {
+    onUnavailable("سرویس موقتاً در دسترس نیست. چند دقیقه دیگر تلاش کنید.");
+    return;
+  }
+  const session = await readSession();
+  if (session.status === "signed-in") {
+    onSignedIn(session.user);
+    return;
+  }
+  if (session.status === "blocked") {
+    onBlocked(session.code === "ACCOUNT_SUSPENDED" ? "این حساب تعلیق شده است." : "این حساب غیرفعال است.");
+    return;
+  }
+  if (session.status === "unavailable") {
+    onUnavailable("سرویس موقتاً در دسترس نیست. چند دقیقه دیگر تلاش کنید.");
+    return;
+  }
+  onSignedOut();
 }
 
 function ProfileCard({

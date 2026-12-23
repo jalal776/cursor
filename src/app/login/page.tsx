@@ -4,11 +4,11 @@ import { LoginForm } from "@/components/features/login/login-form";
 
 export const metadata: Metadata = {
   title: "ورود با شماره موبایل",
-  description: "با شماره موبایل و کد یک‌بارمصرف وارد شوید.",
+  description: "با شماره موبایل، کد یک‌بارمصرف یا رمز عبور وارد شوید.",
   robots: { index: false, follow: true },
   openGraph: {
     title: "ورود با شماره موبایل",
-    description: "با شماره موبایل و کد یک‌بارمصرف وارد شوید.",
+    description: "با شماره موبایل، کد یک‌بارمصرف یا رمز عبور وارد شوید.",
     locale: "fa_IR",
     type: "website",
   },

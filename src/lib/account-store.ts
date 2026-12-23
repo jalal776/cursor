@@ -76,6 +76,30 @@ export function signIn(phone: string): Account {
   return account;
 }
 
+/** Drop the local current-account pointer after the API session ends. */
+export function signOut(): void {
+  const store = readStore();
+  store.phone = "";
+  writeStore(store);
+}
+
+/** Open a local profile when the API session is live but this browser has no stored phone. */
+export function resumeFromPublicUser(user: { phone: string; fullName: string | null }): Account {
+  const store = readStore();
+  const current = accountFromStore(store);
+  if (current) {
+    return current;
+  }
+  const account = emptyAccount(user.phone);
+  if (user.fullName) {
+    account.name = user.fullName;
+  }
+  store.phone = user.phone;
+  store.accounts[user.phone] = account;
+  writeStore(store);
+  return account;
+}
+
 /** Current session, or null when nobody is signed in. */
 export function readAccount(): Account | null {
   if (typeof window === "undefined") {
