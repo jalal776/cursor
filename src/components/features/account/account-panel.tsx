@@ -71,12 +71,15 @@ export function AccountPanel({ initialAccount }: AccountPanelProps) {
         if (!readAccount()) {
           resumeFromPublicUser(user);
         }
+        setBusy(false);
         setAuthReady(true);
         setSessionError("");
       },
       onSignedOut: () => {
         if (!cancelled) {
           signOut();
+          setBusy(false);
+          setAuthReady(false);
           router.replace("/login");
         }
       },
@@ -163,6 +166,8 @@ export function AccountPanel({ initialAccount }: AccountPanelProps) {
       await logout();
       await ensureCsrf().catch(() => undefined);
       signOut();
+      setBusy(false);
+      setAuthReady(false);
       router.replace("/login");
     } catch (error) {
       setSessionError(authErrorMessage(error, "خروج انجام نشد. دوباره تلاش کنید."));

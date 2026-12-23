@@ -2,7 +2,7 @@
 
 import { LoaderCircleIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState, type FormEvent, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -97,6 +97,38 @@ export function LoginForm({
   const [stepUpOpen, setStepUpOpen] = useState(false);
   const [stepUpCode, setStepUpCode] = useState("");
 
+  /** Clear leftover login UI so Activity can show a fresh form after logout. */
+  const resetLoginForm = useCallback(() => {
+    setPhone(formatIranMobileInput(initialPhone));
+    setCode("");
+    setPassword("");
+    setNewPassword("");
+    setResetToken("");
+    setPhoneError("");
+    setCodeError("");
+    setPasswordError("");
+    setFormError("");
+    setBlockedMessage("");
+    setNotice("");
+    setPending(false);
+    setSecondsLeft(0);
+    setPromptOpen(false);
+    setStepUpOpen(false);
+    setStepUpCode("");
+    setStep(skipRestore ? initialStep : "boot");
+  }, [initialPhone, initialStep, skipRestore]);
+
+  useLayoutEffect(() => {
+    if (skipRestore) {
+      return;
+    }
+    return () => {
+      setPending(false);
+      setPromptOpen(false);
+      setStepUpOpen(false);
+    };
+  }, [skipRestore]);
+
   useEffect(() => {
     if (!pending) {
       return;
@@ -131,6 +163,7 @@ export function LoginForm({
       },
       onSignedOut: () => {
         if (!cancelled) {
+          resetLoginForm();
           setStep(initialStep);
         }
       },
@@ -142,6 +175,7 @@ export function LoginForm({
       },
       onUnavailable: (message) => {
         if (!cancelled) {
+          resetLoginForm();
           setFormError(message);
           setStep(initialStep);
         }
@@ -150,7 +184,7 @@ export function LoginForm({
     return () => {
       cancelled = true;
     };
-  }, [initialStep, router, skipRestore]);
+  }, [initialStep, resetLoginForm, router, skipRestore]);
 
   async function finishLogin(result: LoginResult, mobile: string) {
     signIn(mobile);
@@ -160,6 +194,7 @@ export function LoginForm({
       setPending(false);
       return;
     }
+    resetLoginForm();
     router.push("/account");
   }
 
@@ -367,7 +402,7 @@ export function LoginForm({
     setPending(true);
     try {
       await saveAccountPassword(newPassword);
-      setPromptOpen(false);
+      resetLoginForm();
       router.push("/account");
     } catch (error) {
       if (isStepUp(error)) {
@@ -391,13 +426,13 @@ export function LoginForm({
       // Closing after a failed snooze still lets the user into the account.
     } finally {
       setPromptOpen(false);
-      setPending(false);
+      resetLoginForm();
       router.push("/account");
     }
   }
 
   function onPromptSkip() {
-    setPromptOpen(false);
+    resetLoginForm();
     router.push("/account");
   }
 
@@ -414,8 +449,7 @@ export function LoginForm({
     try {
       await verifyStepUp({ method: "otp", code: digits });
       await saveAccountPassword(newPassword);
-      setStepUpOpen(false);
-      setPromptOpen(false);
+      resetLoginForm();
       router.push("/account");
     } catch (error) {
       setCodeError(authErrorMessage(error));
