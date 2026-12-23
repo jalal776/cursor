@@ -5,11 +5,11 @@ import { AccountPanel } from "@/components/features/account/account-panel";
 
 export const metadata: Metadata = {
   title: "حساب کاربری",
-  description: "نام، آواتار، موجودی و تراکنش‌های حساب.",
+  description: "نام، آواتار، موجودی کیف پول و تراکنش‌های حساب.",
   robots: { index: false, follow: true },
   openGraph: {
     title: "حساب کاربری",
-    description: "نام، آواتار، موجودی و تراکنش‌های حساب.",
+    description: "نام، آواتار، موجودی کیف پول و تراکنش‌های حساب.",
     locale: "fa_IR",
     type: "website",
   },

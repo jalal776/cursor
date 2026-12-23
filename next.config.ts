@@ -11,6 +11,18 @@ const nextConfig: NextConfig = {
         source: "/api/auth/:path*",
         destination: `${authApiOrigin}/api/auth/:path*`,
       },
+      {
+        source: "/api/wallets",
+        destination: `${authApiOrigin}/api/wallets`,
+      },
+      {
+        source: "/api/wallets/:path*",
+        destination: `${authApiOrigin}/api/wallets/:path*`,
+      },
+      {
+        source: "/api/payments/:path*",
+        destination: `${authApiOrigin}/api/payments/:path*`,
+      },
     ];
   },
   cacheComponents: true,
