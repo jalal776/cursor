@@ -4,7 +4,6 @@ import { LoaderCircleIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
 
-import { takePaymentNotice } from "@/components/features/wallet/payment-return";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -49,6 +48,7 @@ import {
   type WalletBalance,
   type WalletSnapshot,
 } from "@/lib/wallet-api";
+import { isZarinpalPaymentUrl, savePendingCharge } from "@/lib/payment-receipt";
 import { walletErrorMessage } from "@/lib/wallet-messages";
 
 const CARD_LENGTH = 16;
@@ -90,11 +90,7 @@ export function WalletPanel({ initialWallet }: WalletPanelProps) {
       setLoading(true);
       setError("");
       try {
-        const storedNotice = takePaymentNotice();
         const nextWallets = await listWallets();
-        if (!cancelled && storedNotice) {
-          setNotice(storedNotice);
-        }
         if (cancelled) {
           return;
         }
@@ -235,6 +231,7 @@ export function WalletPanel({ initialWallet }: WalletPanelProps) {
             {selected && isOwner ? (
               <ChargeForm
                 walletId={selected.id}
+                walletName={walletLabel(selected)}
                 pending={pending}
                 onPending={setPending}
                 onError={setError}
@@ -412,11 +409,13 @@ function WalletPicker({
 
 function ChargeForm({
   walletId,
+  walletName,
   pending,
   onPending,
   onError,
 }: {
   walletId: number;
+  walletName: string;
   pending: boolean;
   onPending: (pending: boolean) => void;
   onError: (message: string) => void;
@@ -451,6 +450,18 @@ function ChargeForm({
         amountRial,
         description: trimmed,
         teamId: walletId,
+      });
+      if (!isZarinpalPaymentUrl(payment.paymentUrl)) {
+        onError("درگاه پرداخت درخواست را نپذیرفت. دوباره تلاش کنید.");
+        onPending(false);
+        return;
+      }
+      savePendingCharge({
+        attemptId: payment.attemptId,
+        amountRial,
+        description: trimmed,
+        walletId,
+        walletName,
       });
       window.location.assign(payment.paymentUrl);
     } catch (caught) {
