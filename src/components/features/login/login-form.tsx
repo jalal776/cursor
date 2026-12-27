@@ -45,6 +45,7 @@ import {
   type LoginResult,
 } from "@/lib/auth-api";
 import { authErrorMessage, isBlockedAccount } from "@/lib/auth-messages";
+import { signedInDestination } from "@/lib/payment-receipt";
 import { ensureImageSession } from "@/lib/image-upload-client";
 import {
   formatIranMobileInput,
@@ -158,7 +159,7 @@ export function LoginForm({
     void restoreSession({
       onSignedIn: () => {
         if (!cancelled) {
-          router.replace("/account");
+          router.replace(signedInDestination());
         }
       },
       onSignedOut: () => {
@@ -195,7 +196,7 @@ export function LoginForm({
       return;
     }
     resetLoginForm();
-    router.push("/account");
+    router.push(signedInDestination());
   }
 
   async function onPhoneSubmit(event: FormEvent<HTMLFormElement>) {
@@ -403,7 +404,7 @@ export function LoginForm({
     try {
       await saveAccountPassword(newPassword);
       resetLoginForm();
-      router.push("/account");
+      router.push(signedInDestination());
     } catch (error) {
       if (isStepUp(error)) {
         setStepUpOpen(true);
@@ -427,13 +428,13 @@ export function LoginForm({
     } finally {
       setPromptOpen(false);
       resetLoginForm();
-      router.push("/account");
+      router.push(signedInDestination());
     }
   }
 
   function onPromptSkip() {
     resetLoginForm();
-    router.push("/account");
+    router.push(signedInDestination());
   }
 
   async function onStepUpSubmit(event: FormEvent<HTMLFormElement>) {
@@ -450,7 +451,7 @@ export function LoginForm({
       await verifyStepUp({ method: "otp", code: digits });
       await saveAccountPassword(newPassword);
       resetLoginForm();
-      router.push("/account");
+      router.push(signedInDestination());
     } catch (error) {
       setCodeError(authErrorMessage(error));
       setPending(false);

@@ -12,9 +12,13 @@ const meta = preview.meta({
   argTypes: {
     variant: {
       control: "select",
-      options: ["default", "secondary", "destructive", "outline", "ghost", "link"],
+      options: ["default", "secondary", "destructive", "positive", "outline", "ghost", "link"],
     },
   },
 });
 
 export const Playground = meta.story({});
+
+export const Positive = meta.story({
+  args: { children: "موفق", variant: "positive" },
+});

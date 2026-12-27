@@ -19,6 +19,7 @@ import {
   type Account,
 } from "@/lib/account-store";
 import { ensureCsrf, logout, readSession } from "@/lib/auth-api";
+import { clearPaymentReceipt } from "@/lib/payment-receipt";
 import { authErrorMessage } from "@/lib/auth-messages";
 import { ensureImageSession } from "@/lib/image-upload-client";
 import { formatIranMobileInput } from "@/lib/iran-mobile";
@@ -58,6 +59,7 @@ export function AccountPanel({ initialAccount, initialWallet }: AccountPanelProp
         if (!readAccount()) {
           resumeFromPublicUser(user);
         }
+        clearPaymentReceipt();
         setBusy(false);
         setAuthReady(true);
         setSessionError("");
@@ -145,6 +147,7 @@ export function AccountPanel({ initialAccount, initialWallet }: AccountPanelProp
     try {
       await logout();
       await ensureCsrf().catch(() => undefined);
+      clearPaymentReceipt();
       signOut();
       setBusy(false);
       setAuthReady(false);
