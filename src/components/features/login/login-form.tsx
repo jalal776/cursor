@@ -44,9 +44,17 @@ import {
   type AuthUser,
   type LoginResult,
 } from "@/lib/auth-api";
-import { authErrorMessage, isBlockedAccount } from "@/lib/auth-messages";
+import { AuthApiError } from "@/lib/api-client";
+import { authErrorMessage, formatWaitDuration, isBlockedAccount } from "@/lib/auth-messages";
 import { signedInDestination } from "@/lib/payment-receipt";
 import { ensureImageSession } from "@/lib/image-upload-client";
+import {
+  captureReferralCode,
+  cleanupReferralCode,
+  clearPendingReferralCode,
+  readPendingReferralCode,
+  readReferralInput,
+} from "@/lib/referral-code";
 import {
   formatIranMobileInput,
   IRAN_MOBILE_EXAMPLE,
@@ -70,6 +78,7 @@ type Step =
 type LoginFormProps = {
   initialStep?: Step;
   initialPhone?: string;
+  initialReferral?: string;
   skipRestore?: boolean;
 };
 
@@ -77,12 +86,15 @@ type LoginFormProps = {
 export function LoginForm({
   initialStep = "phone",
   initialPhone = "",
+  initialReferral = "",
   skipRestore = false,
 }: LoginFormProps) {
   const router = useRouter();
   const [step, setStep] = useState<Step>(skipRestore ? initialStep : "boot");
   const [phone, setPhone] = useState(() => formatIranMobileInput(initialPhone));
   const [code, setCode] = useState("");
+  const [referral, setReferral] = useState(() => cleanupReferralCode(initialReferral));
+  const [referralError, setReferralError] = useState("");
   const [password, setPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [resetToken, setResetToken] = useState("");
@@ -94,6 +106,7 @@ export function LoginForm({
   const [notice, setNotice] = useState("");
   const [pending, setPending] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(initialStep === "otp" || initialStep === "forgot-code" ? RESEND_SECONDS : 0);
+  const [waitActive, setWaitActive] = useState(false);
   const [promptOpen, setPromptOpen] = useState(false);
   const [stepUpOpen, setStepUpOpen] = useState(false);
   const [stepUpCode, setStepUpCode] = useState("");
@@ -102,6 +115,8 @@ export function LoginForm({
   const resetLoginForm = useCallback(() => {
     setPhone(formatIranMobileInput(initialPhone));
     setCode("");
+    setReferral(cleanupReferralCode(initialReferral) || readPendingReferralCode());
+    setReferralError("");
     setPassword("");
     setNewPassword("");
     setResetToken("");
@@ -113,11 +128,12 @@ export function LoginForm({
     setNotice("");
     setPending(false);
     setSecondsLeft(0);
+    setWaitActive(false);
     setPromptOpen(false);
     setStepUpOpen(false);
     setStepUpCode("");
     setStep(skipRestore ? initialStep : "boot");
-  }, [initialPhone, initialStep, skipRestore]);
+  }, [initialPhone, initialReferral, initialStep, skipRestore]);
 
   useLayoutEffect(() => {
     if (skipRestore) {
@@ -150,6 +166,25 @@ export function LoginForm({
     }, 1000);
     return () => window.clearTimeout(timer);
   }, [secondsLeft]);
+
+  useEffect(() => {
+    if (initialReferral) {
+      captureReferralCode(initialReferral);
+    } else if (!skipRestore) {
+      const fromQuery = new URLSearchParams(window.location.search).get("ref");
+      if (fromQuery) {
+        captureReferralCode(fromQuery);
+      }
+    }
+    const pending = cleanupReferralCode(initialReferral) || readPendingReferralCode();
+    if (!pending) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setReferral(pending);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [initialReferral, skipRestore]);
 
   useEffect(() => {
     if (skipRestore) {
@@ -214,7 +249,7 @@ export function LoginForm({
   }
 
   async function onSendOtp() {
-    if (pending) {
+    if (pending || (waitActive && secondsLeft > 0)) {
       return;
     }
     const mobile = readMobile(phone, setPhoneError);
@@ -228,13 +263,12 @@ export function LoginForm({
       await sendLoginOtp(mobile);
       setCode("");
       setCodeError("");
+      setWaitActive(false);
       setSecondsLeft(RESEND_SECONDS);
       setStep("otp");
     } catch (error) {
-      handleAuthFailure(error, setFormError, setBlockedMessage, setStep);
-      if (errorHasRetry(error)) {
-        setSecondsLeft(retryAfterSeconds(readRetryAfter(error)));
-      }
+      handleAuthFailure({ error, setError: setFormError, setBlockedMessage, setStep, includeRetry: false });
+      startRetryWait(error, setSecondsLeft, setWaitActive);
     } finally {
       setPending(false);
     }
@@ -254,20 +288,33 @@ export function LoginForm({
       setStep("phone");
       return;
     }
+    const invite = readReferralInput(referral);
+    if (invite.error) {
+      setReferralError(invite.error);
+      return;
+    }
     setCode(digits);
+    setReferral(invite.code ?? "");
+    setReferralError("");
     setPending(true);
     try {
-      const result = await verifyLoginOtp(mobile, digits);
+      const result = await verifyLoginOtp(mobile, digits, invite.code);
+      clearPendingReferralCode();
       await finishLogin(result, mobile);
     } catch (error) {
-      handleAuthFailure(error, setCodeError, setBlockedMessage, setStep);
+      if (error instanceof AuthApiError && error.code === "REFERRAL_CODE_INVALID") {
+        setReferralError(authErrorMessage(error));
+        setPending(false);
+        return;
+      }
+      handleAuthFailure({ error, setError: setCodeError, setBlockedMessage, setStep });
       setPending(false);
     }
   }
 
   async function onPasswordSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending) {
+    if (pending || (waitActive && secondsLeft > 0)) {
       return;
     }
     const mobile = readMobile(phone, setPhoneError);
@@ -285,7 +332,8 @@ export function LoginForm({
       const result = await loginWithPassword(mobile, password);
       await finishLogin(result, mobile);
     } catch (error) {
-      handleAuthFailure(error, setPasswordError, setBlockedMessage, setStep);
+      handleAuthFailure({ error, setError: setPasswordError, setBlockedMessage, setStep, includeRetry: false });
+      startRetryWait(error, setSecondsLeft, setWaitActive);
       setPending(false);
     }
   }
@@ -307,12 +355,11 @@ export function LoginForm({
       } else {
         await requestPasswordReset(mobile);
       }
+      setWaitActive(false);
       setSecondsLeft(RESEND_SECONDS);
     } catch (error) {
-      handleAuthFailure(error, setCodeError, setBlockedMessage, setStep);
-      if (errorHasRetry(error)) {
-        setSecondsLeft(retryAfterSeconds(readRetryAfter(error)));
-      }
+      handleAuthFailure({ error, setError: setCodeError, setBlockedMessage, setStep, includeRetry: false });
+      startRetryWait(error, setSecondsLeft, setWaitActive);
     } finally {
       setPending(false);
     }
@@ -320,7 +367,7 @@ export function LoginForm({
 
   async function onForgotSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pending) {
+    if (pending || (waitActive && secondsLeft > 0)) {
       return;
     }
     const mobile = readMobile(phone, setPhoneError);
@@ -333,11 +380,13 @@ export function LoginForm({
       await requestPasswordReset(mobile);
       setCode("");
       setCodeError("");
+      setWaitActive(false);
       setSecondsLeft(RESEND_SECONDS);
       setNotice("اگر حسابی با این شماره باشد، کد بازیابی ارسال می‌شود.");
       setStep("forgot-code");
     } catch (error) {
-      handleAuthFailure(error, setFormError, setBlockedMessage, setStep);
+      handleAuthFailure({ error, setError: setFormError, setBlockedMessage, setStep, includeRetry: false });
+      startRetryWait(error, setSecondsLeft, setWaitActive);
     } finally {
       setPending(false);
     }
@@ -361,7 +410,7 @@ export function LoginForm({
       setPasswordError("");
       setStep("forgot-password");
     } catch (error) {
-      handleAuthFailure(error, setCodeError, setBlockedMessage, setStep);
+      handleAuthFailure({ error, setError: setCodeError, setBlockedMessage, setStep });
     } finally {
       setPending(false);
     }
@@ -385,7 +434,7 @@ export function LoginForm({
       setNotice("رمز عوض شد. با رمز تازه وارد شوید.");
       setStep("password");
     } catch (error) {
-      handleAuthFailure(error, setPasswordError, setBlockedMessage, setStep);
+      handleAuthFailure({ error, setError: setPasswordError, setBlockedMessage, setStep });
     } finally {
       setPending(false);
     }
@@ -487,9 +536,9 @@ export function LoginForm({
 
   return (
     <>
-      {formError && step !== "otp" && step !== "forgot-code" ? (
+      {formError && step !== "otp" && step !== "forgot-code" && (!waitActive || secondsLeft > 0) ? (
         <p className="mb-4 text-sm text-destructive" role="alert">
-          {formError}
+          {waitErrorText(formError, waitActive, secondsLeft)}
         </p>
       ) : null}
       {notice ? (
@@ -513,9 +562,15 @@ export function LoginForm({
             <p className="text-sm text-muted-foreground">
               شماره <span dir="ltr">{phone}</span>
             </p>
-            <Button type="button" size="lg" className="h-11 w-full text-base" disabled={pending} onClick={() => void onSendOtp()}>
+            <Button
+              type="button"
+              size="lg"
+              className="h-11 w-full text-base"
+              disabled={pending || (waitActive && secondsLeft > 0)}
+              onClick={() => void onSendOtp()}
+            >
               {pending ? <LoaderCircleIcon className="animate-spin" aria-hidden /> : null}
-              {pending ? "در حال ارسال" : "دریافت کد"}
+              {pending ? "در حال ارسال" : waitActive && secondsLeft > 0 ? `دریافت کد تا ${formatWaitDuration(secondsLeft)}` : "دریافت کد"}
             </Button>
             <Button
               type="button"
@@ -561,7 +616,27 @@ export function LoginForm({
           }
         >
           <form className="flex flex-col gap-5" onSubmit={step === "otp" ? onOtpSubmit : onForgotCodeSubmit} noValidate>
-            <OtpField code={code} error={codeError} onChange={setCode} onClearError={() => setCodeError("")} />
+            <OtpField
+              code={code}
+              error={waitActive && secondsLeft <= 0 ? "" : waitErrorText(codeError, waitActive, secondsLeft)}
+              onChange={setCode}
+              onClearError={() => setCodeError("")}
+            />
+            {step === "otp" ? (
+              <ReferralField
+                value={referral}
+                error={referralError}
+                onChange={(value) => {
+                  setReferral(value);
+                  if (cleanupReferralCode(value)) {
+                    captureReferralCode(value);
+                  } else {
+                    clearPendingReferralCode();
+                  }
+                }}
+                onClearError={() => setReferralError("")}
+              />
+            ) : null}
             <SubmitButton pending={pending} idle={step === "otp" ? "ورود" : "تأیید کد"} busy="در حال بررسی" />
             <ResendButtons
               pending={pending}
@@ -582,11 +657,11 @@ export function LoginForm({
               label="رمز عبور"
               autoComplete="current-password"
               value={password}
-              error={passwordError}
+              error={waitActive && secondsLeft <= 0 ? "" : waitErrorText(passwordError, waitActive, secondsLeft)}
               onChange={setPassword}
               onClearError={() => setPasswordError("")}
             />
-            <SubmitButton pending={pending} idle="ورود" busy="در حال ورود" />
+            <SubmitButton pending={pending} idle="ورود" busy="در حال ورود" disabled={waitActive && secondsLeft > 0} />
             <Button type="button" variant="ghost" size="lg" className="h-11 w-full text-base" disabled={pending} onClick={() => setStep("method")}>
               بازگشت
             </Button>
@@ -598,7 +673,12 @@ export function LoginForm({
         <AuthCard title="فراموشی رمز" description="شماره را وارد کنید. پاسخ همیشه یکسان است.">
           <form className="flex flex-col gap-5" onSubmit={onForgotSubmit} noValidate>
             <PhoneField phone={phone} error={phoneError} onChange={setPhone} onClearError={() => setPhoneError("")} />
-            <SubmitButton pending={pending} idle="ارسال کد بازیابی" busy="در حال ارسال" />
+            <SubmitButton
+              pending={pending}
+              idle="ارسال کد بازیابی"
+              busy="در حال ارسال"
+              disabled={waitActive && secondsLeft > 0}
+            />
             <Button type="button" variant="ghost" size="lg" className="h-11 w-full text-base" disabled={pending} onClick={() => setStep("method")}>
               بازگشت
             </Button>
@@ -660,7 +740,7 @@ export function LoginForm({
             <OtpField code={stepUpCode} error={codeError} onChange={setStepUpCode} onClearError={() => setCodeError("")} />
             <SubmitButton pending={pending} idle="تأیید" busy="در حال بررسی" />
             <Button type="button" variant="outline" size="lg" className="h-11 w-full text-base" disabled={pending || secondsLeft > 0} onClick={() => void onStepUpSend()}>
-              {secondsLeft > 0 ? `ارسال دوباره تا ${secondsLeft.toLocaleString("fa-IR")} ثانیه` : "ارسال کد"}
+              {secondsLeft > 0 ? `ارسال دوباره تا ${formatWaitDuration(secondsLeft)}` : "ارسال کد"}
             </Button>
           </form>
         </DialogContent>
@@ -736,6 +816,43 @@ function PhoneField({
           {IRAN_MOBILE_EXAMPLE}
         </span>
       </FieldDescription>
+      <FieldError>{error}</FieldError>
+    </Field>
+  );
+}
+
+function ReferralField({
+  value,
+  error,
+  onChange,
+  onClearError,
+}: {
+  value: string;
+  error: string;
+  onChange: (value: string) => void;
+  onClearError: () => void;
+}) {
+  return (
+    <Field data-invalid={error ? true : undefined}>
+      <FieldLabel htmlFor="referral-code">کد دعوت (اختیاری)</FieldLabel>
+      <Input
+        id="referral-code"
+        name="referral-code"
+        autoComplete="off"
+        autoCapitalize="characters"
+        spellCheck={false}
+        enterKeyHint="done"
+        dir="ltr"
+        maxLength={16}
+        value={value}
+        aria-invalid={Boolean(error)}
+        className="h-12 text-base md:text-base"
+        onChange={(event) => {
+          onChange(event.target.value);
+          onClearError();
+        }}
+      />
+      <FieldDescription>اگر کسی شما را دعوت کرده، کد ۵ نویسه‌ای را وارد کنید.</FieldDescription>
       <FieldError>{error}</FieldError>
     </Field>
   );
@@ -817,9 +934,19 @@ function OtpField({
   );
 }
 
-function SubmitButton({ pending, idle, busy }: { pending: boolean; idle: string; busy: string }) {
+function SubmitButton({
+  pending,
+  idle,
+  busy,
+  disabled = false,
+}: {
+  pending: boolean;
+  idle: string;
+  busy: string;
+  disabled?: boolean;
+}) {
   return (
-    <Button type="submit" size="lg" className="h-11 w-full text-base" disabled={pending}>
+    <Button type="submit" size="lg" className="h-11 w-full text-base" disabled={pending || disabled}>
       {pending ? <LoaderCircleIcon className="animate-spin" aria-hidden /> : null}
       {pending ? busy : idle}
     </Button>
@@ -840,7 +967,7 @@ function ResendButtons({
   return (
     <div className="flex flex-col gap-2">
       <Button type="button" variant="outline" size="lg" className="h-11 w-full text-base" disabled={pending || secondsLeft > 0} onClick={onResend}>
-        {secondsLeft > 0 ? `ارسال دوباره تا ${secondsLeft.toLocaleString("fa-IR")} ثانیه` : "ارسال دوباره"}
+        {secondsLeft > 0 ? `ارسال دوباره تا ${formatWaitDuration(secondsLeft)}` : "ارسال دوباره"}
       </Button>
       <Button type="button" variant="ghost" size="lg" className="h-11 w-full text-base" disabled={pending} onClick={onBack}>
         بازگشت
@@ -906,18 +1033,45 @@ function isPasswordLength(value: string): boolean {
   return value.length >= PASSWORD_MIN && value.length <= PASSWORD_MAX;
 }
 
-function handleAuthFailure(
-  error: unknown,
-  setError: (message: string) => void,
-  setBlockedMessage: (message: string) => void,
-  setStep: (step: Step) => void,
-) {
+function handleAuthFailure({
+  error,
+  setError,
+  setBlockedMessage,
+  setStep,
+  includeRetry = true,
+}: {
+  error: unknown;
+  setError: (message: string) => void;
+  setBlockedMessage: (message: string) => void;
+  setStep: (step: Step) => void;
+  includeRetry?: boolean;
+}) {
   if (isBlockedAccount(error)) {
     setBlockedMessage(authErrorMessage(error));
     setStep("blocked");
     return;
   }
-  setError(authErrorMessage(error));
+  setError(authErrorMessage(error, "ورود انجام نشد. دوباره تلاش کنید.", { includeRetry }));
+}
+
+function startRetryWait(
+  error: unknown,
+  setSecondsLeft: (seconds: number) => void,
+  setWaitActive: (active: boolean) => void,
+) {
+  if (!errorHasRetry(error)) {
+    setWaitActive(false);
+    return;
+  }
+  setSecondsLeft(retryAfterSeconds(readRetryAfter(error)));
+  setWaitActive(true);
+}
+
+function waitErrorText(message: string, waitActive: boolean, secondsLeft: number): string {
+  if (!waitActive || secondsLeft <= 0) {
+    return message;
+  }
+  return `${message} ${formatWaitDuration(secondsLeft)} دیگر تلاش کنید.`;
 }
 
 function errorHasRetry(error: unknown): boolean {

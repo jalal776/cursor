@@ -4,7 +4,8 @@ import { LoaderCircleIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore, type FormEvent } from "react";
 
-import { WalletPanel } from "@/components/features/account/wallet-panel";
+import { InviteFriends } from "@/components/features/account/invite-friends";
+import { WalletSummary } from "@/components/features/account/wallet-summary";
 import { ImageUploader } from "@/components/organisms/image-uploader/image-uploader";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -22,8 +23,14 @@ import { ensureCsrf, logout, readSession } from "@/lib/auth-api";
 import { clearPaymentReceipt } from "@/lib/payment-receipt";
 import { authErrorMessage } from "@/lib/auth-messages";
 import { ensureImageSession } from "@/lib/image-upload-client";
-import { formatIranMobileInput } from "@/lib/iran-mobile";
+import type { ReferralInfo } from "@/lib/referral-api";
 import type { WalletSnapshot } from "@/lib/wallet-api";
+
+const SAMPLE_REFERRAL: ReferralInfo = {
+  referralCode: "A1B2C",
+  referredById: null,
+  inviteCount: 0,
+};
 
 function emptySubscribe(): () => void {
   return () => undefined;
@@ -32,10 +39,11 @@ function emptySubscribe(): () => void {
 type AccountPanelProps = {
   initialAccount?: Account;
   initialWallet?: WalletSnapshot;
+  initialReferral?: ReferralInfo;
 };
 
-/** Signed-in account: profile, balance, money requests, and recent activity. */
-export function AccountPanel({ initialAccount, initialWallet }: AccountPanelProps) {
+/** Signed-in account: profile, wallet summary, and invite UI. */
+export function AccountPanel({ initialAccount, initialWallet, initialReferral }: AccountPanelProps) {
   const router = useRouter();
   const isClient = useSyncExternalStore(emptySubscribe, () => true, () => false);
   const stored = useSyncExternalStore(subscribeAccount, readAccount, () => null);
@@ -160,26 +168,21 @@ export function AccountPanel({ initialAccount, initialWallet }: AccountPanelProp
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-sm text-muted-foreground">
-          شماره{" "}
-          <span dir="ltr">
-            {account.phone.includes("*") ? account.phone : formatIranMobileInput(account.phone)}
-          </span>
-        </p>
-        {initialAccount ? null : (
+      {initialAccount ? null : (
+        <div className="flex flex-wrap items-center justify-end gap-3">
           <Button type="button" variant="outline" className="h-11 text-base" disabled={busy} onClick={() => void onLogout()}>
-            خروج
+            خروج از حساب کاربری
           </Button>
-        )}
-      </div>
+        </div>
+      )}
       {sessionError ? (
         <p className="text-sm text-destructive" role="alert">
           {sessionError}
         </p>
       ) : null}
       <ProfileCard account={account} busy={busy} onBusy={setBusy} onSaved={setOverride} />
-      <WalletPanel initialWallet={initialWallet} />
+      <WalletSummary initialWallet={initialWallet} />
+      <InviteFriends initialReferral={initialAccount ? (initialReferral ?? SAMPLE_REFERRAL) : undefined} />
     </div>
   );
 }

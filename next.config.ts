@@ -42,20 +42,12 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return [
       {
-        source: "/api/auth/:path*",
-        destination: `${authApiOrigin}/api/auth/:path*`,
+        source: "/api/v1/:path*",
+        destination: `${authApiOrigin}/api/v1/:path*`,
       },
       {
-        source: "/api/wallets",
-        destination: `${authApiOrigin}/api/wallets`,
-      },
-      {
-        source: "/api/wallets/:path*",
-        destination: `${authApiOrigin}/api/wallets/:path*`,
-      },
-      {
-        source: "/api/payments/:path*",
-        destination: `${authApiOrigin}/api/payments/:path*`,
+        source: "/api/payment/:path*",
+        destination: `${authApiOrigin}/api/v1/payment/:path*`,
       },
     ];
   },

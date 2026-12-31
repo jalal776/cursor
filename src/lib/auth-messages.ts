@@ -25,22 +25,41 @@ const MESSAGES: Record<string, string> = {
   INTERNAL: "ورود انجام نشد. دوباره تلاش کنید.",
   CURRENT_PASSWORD_INVALID: "رمز فعلی نادرست است.",
   PASSWORD_LOGIN_UNAVAILABLE: "این حساب رمز ندارد. با کد یک‌بارمصرف وارد شوید.",
+  REFERRAL_CODE_INVALID: "کد دعوت معتبر نیست. آن را بررسی کنید و دوباره تلاش کنید.",
 };
 
 /** Map a stable API code to a Persian sentence the user can act on. */
-export function authErrorMessage(error: unknown, fallback = MESSAGES.INTERNAL): string {
+export function authErrorMessage(
+  error: unknown,
+  fallback = MESSAGES.INTERNAL,
+  options: { includeRetry?: boolean } = {},
+): string {
   if (!(error instanceof AuthApiError)) {
     return fallback;
   }
   const base = MESSAGES[error.code] ?? fallback;
-  if (!error.retryAfter) {
+  if (options.includeRetry === false || !error.retryAfter) {
     return base;
   }
   const seconds = retryAfterSeconds(error.retryAfter, 0);
   if (seconds <= 0) {
     return base;
   }
-  return `${base} ${seconds.toLocaleString("fa-IR")} ثانیه دیگر تلاش کنید.`;
+  return `${base} ${formatWaitDuration(seconds)} دیگر تلاش کنید.`;
+}
+
+/** Show a wait as minutes and seconds, in Persian digits. */
+export function formatWaitDuration(totalSeconds: number): string {
+  const seconds = Math.max(0, Math.ceil(totalSeconds));
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  if (minutes <= 0) {
+    return `${rest.toLocaleString("fa-IR")} ثانیه`;
+  }
+  if (rest === 0) {
+    return `${minutes.toLocaleString("fa-IR")} دقیقه`;
+  }
+  return `${minutes.toLocaleString("fa-IR")} دقیقه و ${rest.toLocaleString("fa-IR")} ثانیه`;
 }
 
 /** True when the account cannot sign in and retry will not help. */
