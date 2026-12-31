@@ -296,7 +296,7 @@ function handleWalletFailure(error: unknown, router: ReturnType<typeof useRouter
   setError(walletErrorMessage(error));
 }
 
-function walletLabel(wallet: Wallet): string {
+export function walletLabel(wallet: Wallet): string {
   return wallet.displayName?.trim() || `کیف پول ${wallet.id.toLocaleString("fa-IR")}`;
 }
 

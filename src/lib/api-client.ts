@@ -12,6 +12,9 @@ export class AuthApiError extends Error {
   }
 }
 
+/** Official backend prefix. Local image and session routes stay outside this helper. */
+const API_PREFIX = "/api/v1";
+
 type JsonEnvelope = {
   success?: boolean;
   code?: string;
@@ -38,7 +41,7 @@ export function retryAfterSeconds(value: string | null, fallback = 60): number {
 
 /** Load a CSRF cookie before the first mutating request. */
 export async function ensureCsrf(): Promise<string> {
-  const data = await api<{ token: string }>("/api/auth/csrf");
+  const data = await api<{ token: string }>("/api/v1/auth/csrf");
   if (!data.token) {
     throw new AuthApiError(500, "INTERNAL", null);
   }
@@ -59,7 +62,7 @@ export async function api<T>(path: string, init: RequestInit = {}, retried = fal
 
   let response: Response;
   try {
-    response = await fetch(path, { ...init, method, headers, credentials: "include" });
+    response = await fetch(versionedApiPath(path), { ...init, method, headers, credentials: "include" });
   } catch {
     throw new AuthApiError(503, "SERVICE_UNAVAILABLE", null);
   }
@@ -75,4 +78,15 @@ export async function api<T>(path: string, init: RequestInit = {}, retried = fal
   }
 
   return (json?.data ?? {}) as T;
+}
+
+/** Map a backend path onto /api/v1 without doubling an already versioned path. */
+function versionedApiPath(path: string): string {
+  if (path === API_PREFIX || path.startsWith(`${API_PREFIX}/`)) {
+    return path;
+  }
+  if (path.startsWith("/api/")) {
+    return `${API_PREFIX}${path.slice("/api".length)}`;
+  }
+  return path;
 }

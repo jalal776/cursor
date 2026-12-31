@@ -151,7 +151,7 @@ function receiptMessage(result: PaymentResult | null, confirmed: boolean): strin
     return "نتیجه پرداختی برای نمایش نیست. اگر مبلغ کم شده، موجودی حساب را بررسی کنید.";
   }
   if (result.payment === "success" && !confirmed) {
-    return "پرداخت هنوز در حساب ثبت نشده است. موجودی را از صفحه حساب بررسی کنید.";
+    return "پرداخت هنوز در حساب ثبت نشده است. موجودی را از صفحه کیف پول بررسی کنید.";
   }
   return paymentReturnMessage(result.payment, result.code);
 }

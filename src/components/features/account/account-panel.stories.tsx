@@ -1,8 +1,9 @@
-import { expect, userEvent, within } from "storybook/test";
+import { expect, within } from "storybook/test";
 
 import preview from "../../../../.storybook/preview";
 
 import type { Account } from "@/lib/account-store";
+import type { ReferralInfo } from "@/lib/referral-api";
 import type { WalletSnapshot } from "@/lib/wallet-api";
 
 import { AccountPanel } from "./account-panel";
@@ -13,6 +14,12 @@ const sample: Account = {
   avatarDataUrl: null,
   balanceRial: 0,
   transactions: [],
+};
+
+const sampleReferral: ReferralInfo = {
+  referralCode: "A1B2C",
+  referredById: null,
+  inviteCount: 3,
 };
 
 const fundedWallet: WalletSnapshot = {
@@ -43,18 +50,13 @@ const meta = preview.meta({
 });
 
 export const WithBalance = meta.story({
-  args: { initialAccount: sample, initialWallet: fundedWallet },
-});
-
-export const RefundBankLogo = meta.story({
-  args: { initialAccount: sample, initialWallet: fundedWallet },
+  args: { initialAccount: sample, initialWallet: fundedWallet, initialReferral: sampleReferral },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: "درخواست بازپرداخت" }));
-    const dialog = within(document.body);
-    const card = await dialog.findByLabelText("شماره کارت");
-    await userEvent.type(card, "6037991234567890");
-    await expect(dialog.getByRole("img", { name: "بانک ملی ایران" })).toBeVisible();
+    await expect(canvas.queryByText("۰۹۱۲ ۳۴۵ ۶۷۸۹")).toBeNull();
+    await expect(canvas.getByLabelText("نام")).toBeVisible();
+    await expect(canvas.getByText("۲ کیف پول")).toBeVisible();
+    await expect(canvas.queryByText(/موجودی قابل برداشت/)).toBeNull();
   },
 });
 
@@ -74,5 +76,6 @@ export const Empty = meta.story({
       transactions: [],
       refunds: [],
     },
+    initialReferral: sampleReferral,
   },
 });

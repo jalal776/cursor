@@ -49,13 +49,13 @@ const REFUND_STATUSES: RefundStatus[] = ["pending", "processing", "paid", "rejec
 
 /** List wallets the signed-in user belongs to. An empty list is valid. */
 export async function listWallets(): Promise<Wallet[]> {
-  const data = await api<{ wallets?: unknown }>("/api/wallets");
+  const data = await api<{ wallets?: unknown }>("/api/v1/wallets");
   return Array.isArray(data.wallets) ? data.wallets.flatMap((item) => readWallet(item) ?? []) : [];
 }
 
 /** Create a wallet owned by the current user. */
 export async function createWallet(displayName: string): Promise<Wallet> {
-  const data = await api<{ wallet?: unknown }>("/api/wallets", {
+  const data = await api<{ wallet?: unknown }>("/api/v1/wallets", {
     method: "POST",
     body: JSON.stringify({ displayName }),
   });
@@ -68,19 +68,19 @@ export async function createWallet(displayName: string): Promise<Wallet> {
 
 /** Read available and restricted rial balances as decimal strings. */
 export async function readWalletBalance(walletId: number): Promise<WalletBalance> {
-  const data = await api<{ balance?: unknown }>(`/api/wallets/${walletId}`);
+  const data = await api<{ balance?: unknown }>(`/api/v1/wallets/${walletId}`);
   return readBalance(data.balance, walletId);
 }
 
 /** Newest ledger rows first. */
 export async function listWalletTransactions(walletId: number): Promise<LedgerRow[]> {
-  const data = await api<{ transactions?: unknown }>(`/api/wallets/${walletId}/transactions?limit=50`);
+  const data = await api<{ transactions?: unknown }>(`/api/v1/wallets/${walletId}/transactions?limit=50`);
   return Array.isArray(data.transactions) ? data.transactions.flatMap((item) => readLedgerRow(item) ?? []) : [];
 }
 
 /** Newest refund requests first. Card numbers are already masked. */
 export async function listWalletRefunds(walletId: number): Promise<RefundRow[]> {
-  const data = await api<{ refunds?: unknown }>(`/api/wallets/${walletId}/refunds`);
+  const data = await api<{ refunds?: unknown }>(`/api/v1/wallets/${walletId}/refunds`);
   return Array.isArray(data.refunds) ? data.refunds.flatMap((item) => readRefund(item) ?? []) : [];
 }
 
@@ -90,7 +90,7 @@ export async function initiateWalletCharge(input: {
   description: string;
   teamId: number;
 }): Promise<{ attemptId: number; paymentUrl: string }> {
-  const data = await api<{ attemptId?: unknown; paymentUrl?: unknown }>("/api/payments/zarinpal/initiate", {
+  const data = await api<{ attemptId?: unknown; paymentUrl?: unknown }>("/api/v1/payments/zarinpal/initiate", {
     method: "POST",
     body: JSON.stringify({
       amount: input.amountRial,
@@ -109,7 +109,7 @@ export async function initiateWalletCharge(input: {
 
 /** Void a recent successful credit. pending means the gateway timed out after the ledger debit. */
 export function reverseWalletCredit(transactionId: number): Promise<{ reversed: boolean; pending: boolean }> {
-  return api<{ reversed: boolean; pending: boolean }>("/api/payments/zarinpal/reverse", {
+  return api<{ reversed: boolean; pending: boolean }>("/api/v1/payments/zarinpal/reverse", {
     method: "POST",
     body: JSON.stringify({ transactionId }),
   });
@@ -121,7 +121,7 @@ export async function requestWalletRefund(input: {
   transactionId: number;
   cardNumber: string;
 }): Promise<RefundRow> {
-  const data = await api<{ refund?: unknown }>(`/api/wallets/${input.walletId}/refunds`, {
+  const data = await api<{ refund?: unknown }>(`/api/v1/wallets/${input.walletId}/refunds`, {
     method: "POST",
     body: JSON.stringify({ transactionId: input.transactionId, cardNumber: input.cardNumber }),
   });
